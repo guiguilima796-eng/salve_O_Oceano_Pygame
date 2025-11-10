@@ -6,11 +6,79 @@ import random
 import math
 import sqlite3
 
+def criar_banco():
+    conexao = sqlite3.connect("ranking.db")
+    cursor = conexao.cursor()
+    cursor.execute("""create table if not exists jogadores(
+        id integer primary key autoincrement,
+        nome text unique,
+        pontuacao integer default 0
+    );""" 
+    )
+    conexao.commit()
+    conexao.close()
+
+def registrar_jogador(nome):
+    conexao = sqlite3.connect("ranking.db")
+    cursor = conexao.cursor()
+    cursor.execute("INSERT OR IGNORE INTO jogadores (nome,pontuacao) VALUES(?,0)",(nome,))
+    conexao.commit()
+    conexao.close()
+
+def atualizar_pontuacao(nome,pontuacao):
+    conexao = sqlite3.connect("ranking.db")
+    cursor = conexao.cursor()
+    cursor.execute("UPDATE jogadores set pontuacao = MAX(pontuacao,?) where nome = ?",(pontuacao,nome))
+    conexao.commit()
+    conexao.close()
+
+def obter_ranking():
+    conexao = sqlite3.connect("ranking.db")
+    cursor = conexao.cursor()
+    cursor.execute("SELECT nome,pontuacao FROM jogadores order by pontuacao desc")
+    ranking = cursor.fetchall()
+    conexao.commit()
+    conexao.close()
+    return ranking
+
+
 #Initialize pygame
 pygame.init()
 
 #Display Size
 screen = pygame.display.set_mode((1000, 700))
+
+def obter_nome_jogador():
+    nome = ""
+    font = pygame.font.Font('cute text.ttf', 40)
+    ativo = True
+
+    while ativo:
+        screen.fill((255, 255, 255))
+        texto = font.render("Digite seu nome e pressione ENTER:", True, (6, 57, 112))
+        screen.blit(texto, (100, 200))
+        nome_texto = font.render(nome, True, (6, 57, 112))
+        screen.blit(nome_texto, (100, 300))
+        pygame.display.update()
+
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                pygame.quit()
+                sys.exit()
+            elif event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_RETURN:
+                    if nome.strip() != "":
+                        ativo = False
+                elif event.key == pygame.K_BACKSPACE:
+                    nome = nome[:-1]
+                else:
+                    if len(nome) < 12:
+                        nome += event.unicode
+    return nome
+
+criar_banco()
+nome_jogador = obter_nome_jogador()
+registrar_jogador(nome_jogador)
 
 #Background
 background = pygame.image.load('background.png')
@@ -95,6 +163,8 @@ def game_over_text():
 def winning_text():
     win_text = M_font.render("VOCÊ SALVOU O OCEANO!", True, (6,57,112))
     screen.blit(win_text, (235, 300))
+    
+
     
 def instruction_text():
     play_text = M_font.render('- Impeça que o lixo chegue ao oceano.', True, (6,57,112))
@@ -338,6 +408,8 @@ while running:
 #Restart
         option = True
         if score_value >= 5000 or lost_trash >= 50:
+            atualizar_pontuacao(nome_jogador, score_value)
+            mostrar_ranking()
             if lost_trash >= 50:
                 screen.blit(GM_background, (0,0))
                 pygame.display.update()
@@ -401,5 +473,54 @@ while running:
     show_score()
     show_trash_score()
     pygame.display.update()
+
+    def mostrar_ranking():
+        ranking = obter_ranking()
+        font_titulo = pygame.font.Font('cute text.ttf', 60)
+        font_texto = pygame.font.Font('cute text.ttf', 30)
+        font_info = pygame.font.Font('cute text.ttf', 25)
+
+        esperando = True
+        clock = pygame.time.Clock()
+
+        while esperando:
+            screen.fill((255, 255, 255))
+
+            # Título
+            titulo = font_titulo.render("🏆 Ranking de Jogadores 🏆", True, (6, 57, 112))
+            screen.blit(titulo, (150, 80))
+
+            # Lista de jogadores
+            y = 200
+            if not ranking:
+                sem_jogadores = font_texto.render("Nenhum jogador registrado ainda.", True, (6, 57, 112))
+                screen.blit(sem_jogadores, (250, y))
+            else:
+                for i, (nome, pontuacao) in enumerate(ranking[:10]):  # top 10
+                    texto = font_texto.render(f"{i+1}. {nome} — {pontuacao} pontos", True, (6, 57, 112))
+                    screen.blit(texto, (280, y))
+                    y += 45
+
+            # Instruções
+            info = font_info.render("Pressione ENTER para continuar ou ESC para sair", True, (80, 80, 80))
+            screen.blit(info, (250, 620))
+
+            pygame.display.update()
+
+            # Loop de eventos
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    pygame.quit()
+                    sys.exit()
+                elif event.type == pygame.KEYDOWN:
+                    if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):  # Enter principal ou do teclado numérico
+                        esperando = False
+                    elif event.key == pygame.K_ESCAPE:
+                        pygame.quit()
+                        sys.exit()
+
+            clock.tick(30)
+
+
 #Quit Game
 pygame.quit()
